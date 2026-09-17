@@ -547,16 +547,7 @@ async fn main(_spawner: Spawner) {
     info!("=== AST2700 BootMCU RoT ===");
 
     let (dev, hw) = scu::silicon_rev();
-    let dev_str = match dev {
-        scu::DeviceId::Ast2750 => "AST2750",
-        _ => "AST27xx",
-    };
-    let hw_str = match hw {
-        scu::HwRev::A1 => "A1",
-        scu::HwRev::A2 => "A2",
-        _ => "??",
-    };
-    info!("{dev_str} {hw_str}");
+    info!("{} {}", dev.as_str(), hw.as_str());
 
     hal::wdt_ast2700::init();
     hal::extrst::init();
