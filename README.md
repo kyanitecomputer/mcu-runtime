@@ -1,4 +1,4 @@
-# aspeed-mcu-runtime
+# mcu-runtime
 
 Firmware applications for ASPEED MCU cores.
 
@@ -21,7 +21,7 @@ four runtime environments, all sharing `aspeed-rs` (HAL) → `aspeed-data` (PAC)
 ## Structure
 
 ```
-aspeed-mcu-runtime/
+mcu-runtime/
 ├── app-rot/                    Root of Trust firmware
 │   ├── src/
 │   │   ├── lib.rs              PFR core, protocols, crypto, manifests

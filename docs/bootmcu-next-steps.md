@@ -157,29 +157,29 @@ and confirmed alive via UART probe on hardware.
 # Build production BootMCU firmware
 RUSTFLAGS="-C link-arg=-Tmemory.x -C link-arg=-Tlink.x -C link-arg=-Tdefmt.x -C link-arg=--nmagic" \
 cargo build \
-    --manifest-path aspeed-mcu-runtime/app-rot/Cargo.toml \
-    --target-dir aspeed-mcu-runtime/aspeed-mcu-target \
+    --manifest-path mcu-runtime/app-rot/Cargo.toml \
+    --target-dir mcu-runtime/aspeed-mcu-target \
     --target riscv32imc-unknown-none-elf \
     --release --bin rot_ast2700_bootmcu --features ast2700-bootmcu
 
 # Extract flat binary
 llvm-objcopy -O binary \
-    aspeed-mcu-runtime/aspeed-mcu-target/riscv32imc-unknown-none-elf/release/rot_ast2700_bootmcu \
-    aspeed-mcu-runtime/tools/rot_ast2700_bootmcu.fmc.bin
+    mcu-runtime/aspeed-mcu-target/riscv32imc-unknown-none-elf/release/rot_ast2700_bootmcu \
+    mcu-runtime/tools/rot_ast2700_bootmcu.fmc.bin
 
 # Build TamaGo CA35 payload (from tamago/ repo root)
 GOOS=tamago GOARCH=arm64 GOOSPKG=github.com/usbarmory/tamago \
     go tool tamago build \
     -tags linkcpuinit -ldflags "-T 0x430000000 -R 0x1000" \
-    -o aspeed-mcu-runtime/tools/ast2700_tamago_hello.bin ./cmd/ast2700test
+    -o mcu-runtime/tools/ast2700_tamago_hello.bin ./cmd/ast2700test
 llvm-objcopy -O binary \
-    aspeed-mcu-runtime/tools/ast2700_tamago_hello.bin \
-    aspeed-mcu-runtime/tools/ast2700_tamago_hello.raw.bin
+    mcu-runtime/tools/ast2700_tamago_hello.bin \
+    mcu-runtime/tools/ast2700_tamago_hello.raw.bin
 
 # Generate SPI image (prebuilts from bmc-pb/ast2700a1/)
-python3 aspeed-mcu-runtime/tools/gen-spi-image.py \
+python3 mcu-runtime/tools/gen-spi-image.py \
     --caliptra bmc-pb/ast2700a1/caliptra-fw.bin \
-    --fmc     aspeed-mcu-runtime/tools/rot_ast2700_bootmcu.fmc.bin \
+    --fmc     mcu-runtime/tools/rot_ast2700_bootmcu.fmc.bin \
     --prebuilt 1:bmc-pb/ast2700a1/ddr4_pmu_train_imem.bin \
     --prebuilt 2:bmc-pb/ast2700a1/ddr4_pmu_train_dmem.bin \
     --prebuilt 3:bmc-pb/ast2700a1/ddr4_2d_pmu_train_imem.bin \
@@ -187,12 +187,12 @@ python3 aspeed-mcu-runtime/tools/gen-spi-image.py \
     --prebuilt 5:bmc-pb/ast2700a1/ddr5_pmu_train_imem.bin \
     --prebuilt 6:bmc-pb/ast2700a1/ddr5_pmu_train_dmem.bin \
     --prebuilt 7:bmc-pb/ast2700a1/dp_fw.bin \
-    --a35-payload aspeed-mcu-runtime/tools/ast2700_tamago_hello.raw.bin \
+    --a35-payload mcu-runtime/tools/ast2700_tamago_hello.raw.bin \
     --size 16M \
-    -o aspeed-mcu-runtime/tools/ast2700_bootmcu_tamago_hello.bin
+    -o mcu-runtime/tools/ast2700_bootmcu_tamago_hello.bin
 
 # Flash + monitor (run from kyanite/ root)
-flashrom -p <programmer> -w aspeed-mcu-runtime/tools/ast2700_bootmcu_tamago_hello.bin
+flashrom -p <programmer> -w mcu-runtime/tools/ast2700_bootmcu_tamago_hello.bin
 picocom /dev/ttyUSB3 -b 115200
 ```
 

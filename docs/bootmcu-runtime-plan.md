@@ -141,7 +141,7 @@ BootMCU has no atomic compare-exchange, and buffa's deps (`bytes`, `once_cell`)
 require it — so buffa cannot build there. Therefore:
 - CA35 PSP (Go): `protoc-gen-go`.
 - SSP/TSP (Cortex-M4, has atomics): buffa (`kyanite-schema`).
-- BootMCU (riscv32imc): a hand-rolled protobuf codec (`aspeed-mcu-runtime/ipc-proto`)
+- BootMCU (riscv32imc): a hand-rolled protobuf codec (`mcu-runtime/ipc-proto`)
   producing the *same* proto3 wire bytes (cross-checked byte-for-byte against
   protoc-gen-go), `no_std` + no alloc.
 
