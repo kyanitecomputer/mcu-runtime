@@ -1,4 +1,4 @@
-# ast-cf-runtime
+# aspeed-cf-runtime
 
 Stackless cooperative async SDK for the ColdFire V1 coprocessor embedded in
 the Aspeed AST2400 and AST2500 BMC SoCs.
@@ -24,8 +24,8 @@ lacks CFV1 multilib and will produce incorrect code.
 ### Clone and build
 
 ```sh
-git clone https://github.com/kyanitecomputer/ast-cf-runtime
-cd ast-cf-runtime/template
+git clone https://github.com/kyanitecomputer/aspeed-cf-runtime
+cd aspeed-cf-runtime/template
 make          # produces firmware.elf + firmware.bin
 make size     # confirm binary fits in DRAM window
 make disasm   # annotated disassembly in firmware.lst
@@ -120,7 +120,7 @@ int main(void)
 User Makefile (three lines):
 
 ```make
-SDK_DIR := ../ast-cf-runtime
+SDK_DIR := ../aspeed-cf-runtime
 include $(SDK_DIR)/sdk.mk
 SRCS    += main.c
 ```

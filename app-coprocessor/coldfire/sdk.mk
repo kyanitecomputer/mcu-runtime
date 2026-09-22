@@ -1,7 +1,7 @@
 # sdk.mk — Include from your project Makefile.
 #
 # Required before inclusion:
-#   SDK_DIR  := path/to/ast-cf-runtime
+#   SDK_DIR  := path/to/aspeed-cf-runtime
 #   SRCS     += your_file.c ...
 #
 # Optional overrides (set before inclusion):

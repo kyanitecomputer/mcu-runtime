@@ -9,7 +9,7 @@
 #![no_main]
 
 use embassy_aspeed as hal;
-use embassy_aspeed::pac::sdrammc_ast2700_v1::{DdrType, DramSize};
+use embassy_aspeed::pac::sdrammc_ast2700_v1::DdrType;
 use embassy_aspeed::scu;
 use embassy_aspeed::sdrammc::DramError;
 use embassy_executor::Spawner;
@@ -79,18 +79,9 @@ async fn main(_spawner: Spawner) {
 
     let (dev, hw) = scu::silicon_rev();
     uart.blocking_write(b"Device: ");
-    uart.blocking_write(match dev {
-        scu::DeviceId::Ast2750 => b"AST2750",
-        scu::DeviceId::Ast2700 => b"AST2700",
-        scu::DeviceId::Ast2720 => b"AST2720",
-        scu::DeviceId::Unknown(_) => b"Unknown",
-    });
+    uart.blocking_write(dev.as_str().as_bytes());
     uart.blocking_write(b" Rev: ");
-    uart.blocking_write(match hw {
-        scu::HwRev::A0 => b"A0",
-        scu::HwRev::A1 => b"A1",
-        scu::HwRev::Unknown(_) => b"??",
-    });
+    uart.blocking_write(hw.as_str().as_bytes());
     uart.blocking_write(b"\r\n");
 
     let ddr_type = scu::ddr_type_strap();
@@ -101,7 +92,7 @@ async fn main(_spawner: Spawner) {
     });
     uart.blocking_write(b"\r\nTraining... ");
 
-    match embassy_aspeed::sdrammc::init(DramSize::GB2) {
+    match embassy_aspeed::sdrammc::init() {
         Ok(()) => {
             uart.blocking_write(b"OK\r\n");
         }

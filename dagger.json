@@ -1,6 +1,6 @@
 {
-  "name": "aspeed-mcu-runtime",
-  "engineVersion": "v0.20.3",
+  "name": "mcu-runtime",
+  "engineVersion": "v0.21.9",
   "sdk": {
     "source": "go"
   },

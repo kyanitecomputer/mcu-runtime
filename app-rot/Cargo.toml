@@ -3,7 +3,7 @@ name        = "app-rot"
 version     = "0.1.0"
 edition     = "2021"
 description = "Root of Trust firmware for ASPEED security processors (AST10x0, AST2700 BootMCU)"
-repository  = "https://github.com/kyanitecomputer/aspeed-mcu-runtime"
+repository  = "https://github.com/kyanitecomputer/mcu-runtime"
 publish     = false
 
 [lib]
