@@ -1,0 +1,44 @@
+[package]
+name = "app-spacemit"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+rust-version = "1.98.1"
+publish = false
+
+[features]
+default = []
+k1-rcpu = ["board", "spacemit-firmware/k1-rcpu"]
+k3-rcpu1 = ["board", "spacemit-firmware/k3-rcpu1"]
+k3-rcpu0-experimental = ["board", "spacemit-firmware/k3-rcpu0-experimental"]
+board = ["dep:embassy-spacemit", "dep:spacemit-pac", "dep:critical-section", "dep:embassy-executor", "dep:embassy-time", "dep:embassy-sync", "dep:embassy-futures", "dep:static_cell", "dep:sha2"]
+
+[dependencies]
+# Reuse the tested source and its physical gate, not a divergent application copy.
+spacemit-firmware = { path = "../../../spacemit-rs/firmware", default-features = false }
+spacemit-ipc = { path = "../../../spacemit-rs/spacemit-ipc" }
+spacemit-rpmi = { path = "../../../spacemit-rs/spacemit-rpmi" }
+spacemit-rt = { path = "../../../spacemit-rs/spacemit-rt" }
+embassy-spacemit = { path = "../../../spacemit-rs/embassy-spacemit", features = ["time-driver", "executor"], optional = true }
+spacemit-pac = { path = "../../../spacemit-data/spacemit-pac", default-features = false, optional = true }
+zerocopy = { version = "0.8", features = ["derive"] }
+critical-section = { version = "1.2", features = ["restore-state-usize"], optional = true }
+embassy-executor = { version = "0.10", default-features = false, optional = true }
+embassy-time = { version = "0.5.1", optional = true }
+embassy-sync = { version = "0.8", optional = true }
+embassy-futures = { version = "0.1", optional = true }
+static_cell = { version = "2", optional = true }
+sha2 = { version = "0.10", default-features = false, optional = true }
+
+[[bin]]
+name = "spacemit-auxiliary"
+# Cargo compiles the canonical application entry under this package's feature
+# selection. Startup, trap, contracts and resource ABI cannot drift by copying.
+path = "../../../spacemit-rs/firmware/src/main.rs"
+required-features = ["board"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+opt-level = "s"

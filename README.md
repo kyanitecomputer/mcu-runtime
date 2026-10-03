@@ -1,6 +1,6 @@
-# aspeed-mcu-runtime
+# mcu-runtime
 
-Firmware applications for ASPEED MCU cores.
+Firmware applications for ASPEED MCU cores and SpacemiT auxiliary cores.
 
 Part of the [Kyanite](https://github.com/kyanitecomputer) stack.
 
@@ -81,6 +81,21 @@ aspeed-mcu-runtime/
 |-----|-----|-----|------|--------|
 | **AST2400** | ColdFire V1 | M68K ISA_A+C | Sensor/fan/IPC | Complete (24/24 tests) |
 | **AST2500** | ColdFire V1 | M68K ISA_A+C | Sensor/fan/IPC | Complete (24/24 tests) |
+
+### SpacemiT auxiliary cores
+
+[`app-coprocessor/spacemit`](app-coprocessor/spacemit/README.md) is a standalone
+edition-2024 application package backed by sibling `spacemit-rs` and
+`spacemit-data`. It reuses the canonical firmware entry, not copied startup,
+traps or deployment contracts. K1 N308 and independent K3 RT24 hart1 provide
+RPMsg echo; K3 hart0 is an experimental Base-only image, never management-ready.
+Six debug/release RV32/RV64 ELF/resource/absent-contract checks pass. Hardware
+validation is deferred; shipped images remain fail-closed before MMIO. ASPEED
+applications and their locked dependencies are unchanged.
+
+```sh
+CARGO_NET_OFFLINE=true bash app-coprocessor/spacemit/check.sh
+```
 
 ## Dependencies
 
