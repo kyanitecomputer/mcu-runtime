@@ -2,7 +2,7 @@
 # Software application integration only. Never installs a deployment contract.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/../../.." && pwd)
+cd "$here"
 export CARGO_TARGET_DIR="$here/target"
 export PYTHONDONTWRITEBYTECODE=1
 manifest="$here/Cargo.toml"
@@ -11,6 +11,13 @@ mkdir -p "$out"
 cargo fmt --manifest-path "$manifest" -- --check
 cargo test --locked --manifest-path "$manifest" --lib
 cargo clippy --locked --manifest-path "$manifest" --lib --tests -- -D warnings
+# Resolve validation tools from the same pinned Git source as the firmware crate.
+support_root=$(cargo metadata --locked --manifest-path "$manifest" --format-version 1 | python3 -c '
+import json, pathlib, sys
+packages = json.load(sys.stdin)["packages"]
+firmware = next(p for p in packages if p["name"] == "spacemit-firmware")
+print(pathlib.Path(firmware["manifest_path"]).parent.parent)
+')
 for profile in debug release; do
     args=()
     [[ $profile == release ]] && args+=(--release)
@@ -22,9 +29,9 @@ for profile in debug release; do
             k3-0-experimental) target=riscv64gc-unknown-none-elf; feature=k3-rcpu0-experimental; script=rt24-core0.ld;;
         esac
         cargo rustc --locked --manifest-path "$manifest" --bin spacemit-auxiliary --target "$target" --no-default-features --features "$feature" "${args[@]}" -- \
-            -C "link-arg=-L$root/spacemit-rs/spacemit-rt/link" "${extra[@]}" -C link-arg=-T"$script" -C link-arg=--defsym=MAIN_STACK_SIZE=65536
+            "${extra[@]}" -C link-arg=-T"$script" -C link-arg=--defsym=MAIN_STACK_SIZE=65536
         cp "$CARGO_TARGET_DIR/$target/$profile/spacemit-auxiliary" "$out/$image-$profile.elf"
-        python3 "$root/spacemit-rs/tools/validate-elf.py" "$out/$image-$profile.elf" --image "$image"
+        python3 "$support_root/tools/validate-elf.py" "$out/$image-$profile.elf" --image "$image"
         cargo clippy --locked --manifest-path "$manifest" --bin spacemit-auxiliary --target "$target" --no-default-features --features "$feature" "${args[@]}" -- -D warnings
     done
 done

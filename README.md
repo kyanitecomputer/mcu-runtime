@@ -85,8 +85,9 @@ aspeed-mcu-runtime/
 ### SpacemiT auxiliary cores
 
 [`app-coprocessor/spacemit`](app-coprocessor/spacemit/README.md) is a standalone
-edition-2024 application package backed by sibling `spacemit-rs` and
-`spacemit-data`. It reuses the canonical firmware entry, not copied startup,
+edition-2024 application package backed by pinned Git dependencies on
+`spacemit-rs` and its generated `spacemit-pac`. No sibling checkouts are needed.
+It reuses the canonical firmware library, not copied startup,
 traps or deployment contracts. K1 N308 and independent K3 RT24 hart1 provide
 RPMsg echo; K3 hart0 is an experimental Base-only image, never management-ready.
 Six debug/release RV32/RV64 ELF/resource/absent-contract checks pass. Hardware
@@ -94,7 +95,7 @@ validation is deferred; shipped images remain fail-closed before MMIO. ASPEED
 applications and their locked dependencies are unchanged.
 
 ```sh
-CARGO_NET_OFFLINE=true bash app-coprocessor/spacemit/check.sh
+bash app-coprocessor/spacemit/check.sh
 ```
 
 ## Dependencies

@@ -15,20 +15,10 @@ dependencies = [
 name = "app-spacemit"
 version = "0.1.0"
 dependencies = [
- "critical-section",
- "embassy-executor",
- "embassy-futures",
  "embassy-spacemit",
- "embassy-sync",
- "embassy-time",
- "sha2",
  "spacemit-firmware",
  "spacemit-ipc",
- "spacemit-pac",
  "spacemit-rpmi",
- "spacemit-rt",
- "static_cell",
- "zerocopy",
 ]
 
 [[package]]
@@ -191,6 +181,7 @@ checksum = "dc2d050bdc5c21e0862a89256ed8029ae6c290a93aecefc73084b3002cdebb01"
 [[package]]
 name = "embassy-spacemit"
 version = "0.1.0"
+source = "git+https://github.com/kyanitecomputer/spacemit-rs?rev=463f66a5daa36aacf824e38843d85cab5f5f684a#463f66a5daa36aacf824e38843d85cab5f5f684a"
 dependencies = [
  "critical-section",
  "embassy-executor",
@@ -542,6 +533,7 @@ checksum = "f9395f0f0eee849a9b707b2f06bb92a6a422090e2123bb2ef8e87a0e61892a8e"
 [[package]]
 name = "spacemit-firmware"
 version = "0.1.0"
+source = "git+https://github.com/kyanitecomputer/spacemit-rs?rev=463f66a5daa36aacf824e38843d85cab5f5f684a#463f66a5daa36aacf824e38843d85cab5f5f684a"
 dependencies = [
  "critical-section",
  "embassy-executor",
@@ -561,6 +553,7 @@ dependencies = [
 [[package]]
 name = "spacemit-ipc"
 version = "0.1.0"
+source = "git+https://github.com/kyanitecomputer/spacemit-rs?rev=463f66a5daa36aacf824e38843d85cab5f5f684a#463f66a5daa36aacf824e38843d85cab5f5f684a"
 dependencies = [
  "zerocopy",
 ]
@@ -568,10 +561,12 @@ dependencies = [
 [[package]]
 name = "spacemit-pac"
 version = "0.1.0"
+source = "git+https://github.com/kyanitecomputer/spacemit-data?rev=522ef38f0aa8cb90608b0946174f5d746b34d11a#522ef38f0aa8cb90608b0946174f5d746b34d11a"
 
 [[package]]
 name = "spacemit-rpmi"
 version = "0.1.0"
+source = "git+https://github.com/kyanitecomputer/spacemit-rs?rev=463f66a5daa36aacf824e38843d85cab5f5f684a#463f66a5daa36aacf824e38843d85cab5f5f684a"
 dependencies = [
  "zerocopy",
 ]
@@ -579,6 +574,7 @@ dependencies = [
 [[package]]
 name = "spacemit-rt"
 version = "0.1.0"
+source = "git+https://github.com/kyanitecomputer/spacemit-rs?rev=463f66a5daa36aacf824e38843d85cab5f5f684a#463f66a5daa36aacf824e38843d85cab5f5f684a"
 
 [[package]]
 name = "stable_deref_trait"
