@@ -80,6 +80,10 @@ var qemuTargets = []struct {
 	{"hello_uart_ast1060", "ast1060", "thumbv7em-none-eabihf", "ast1030-evb", "Hello from embassy on AST1060!"},
 }
 
+// cargoFetch downloads the crates once for all targets that are built from the
+// same container.
+var cargoFetch = []string{"cargo", "fetch", "-Z", "build-std=core"}
+
 type AspeedMcuRuntime struct{}
 
 // ── Container builders ────────────────────────────────────────────────────────
@@ -88,20 +92,18 @@ type AspeedMcuRuntime struct{}
 // toolchain with no prebuilt bare-metal std, so the embedded firmware is checked
 // with -Zbuild-std=core (rust-src is bundled); RUSTC_BOOTSTRAP unlocks that
 // unstable flag on the pinned stable toolchain.
+//
+// No cache volume holds the cargo registry: cargo unpacks crates without a lock
+// that works across containers, so that parallel builds break each other.
 func (m *AspeedMcuRuntime) rustBase(
 	src *dagger.Directory,
 	aspeedRs *dagger.Directory,
 	aspeedData *dagger.Directory,
 ) *dagger.Container {
-	cargoCache := dag.CacheVolume("cargo-registry")
-	buildCache := dag.CacheVolume("cargo-build-aspeed-mcu-runtime")
-
 	return dag.Container().
 		From(stagexRust).
 		WithEnvVariable("CARGO_HOME", "/usr/local/cargo").
 		WithEnvVariable("RUSTC_BOOTSTRAP", "1").
-		WithMountedCache("/usr/local/cargo/registry", cargoCache).
-		WithMountedCache("/build/target", buildCache).
 		WithDirectory("/build/aspeed-data", aspeedData).
 		WithDirectory("/build/aspeed-rs", aspeedRs).
 		WithDirectory("/build/aspeed-mcu-runtime", src)
@@ -113,7 +115,8 @@ func (m *AspeedMcuRuntime) rotContainer(
 	aspeedData *dagger.Directory,
 ) *dagger.Container {
 	return m.rustBase(src, aspeedRs, aspeedData).
-		WithWorkdir("/build/aspeed-mcu-runtime/app-rot")
+		WithWorkdir("/build/aspeed-mcu-runtime/app-rot").
+		WithExec(cargoFetch)
 }
 
 func (m *AspeedMcuRuntime) sspContainer(
@@ -122,7 +125,8 @@ func (m *AspeedMcuRuntime) sspContainer(
 	aspeedData *dagger.Directory,
 ) *dagger.Container {
 	return m.rustBase(src, aspeedRs, aspeedData).
-		WithWorkdir("/build/aspeed-mcu-runtime/app-coprocessor/ssp")
+		WithWorkdir("/build/aspeed-mcu-runtime/app-coprocessor/ssp").
+		WithExec(cargoFetch)
 }
 
 // qemuRunner returns a container that can execute ARM firmware under
