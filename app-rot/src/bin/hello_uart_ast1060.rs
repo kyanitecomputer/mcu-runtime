@@ -34,7 +34,7 @@ async fn main(_spawner: Spawner) {
     // UART5 clock is always-on on AST1060 — no gate call needed.
     let mut uart = Uart::new_uart5(UartConfig::default());
 
-    uart.blocking_write(b"\r\nHello from embassy on AST1060!\r\n");
+    uart.blocking_write(b"\r\nHullo from embassy on AST1060!\r\n");
 
     let mut counter: u32 = 0;
     loop {
