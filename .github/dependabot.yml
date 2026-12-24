@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Keep the pinned action SHAs current.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+
+  # No cargo entry: Dependabot gives up on a path dependency outside of the
+  # repository, and app-rot and ssp have embassy-aspeed in ../aspeed-rs. The
+  # other crates have no dependencies.
