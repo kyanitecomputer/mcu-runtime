@@ -95,13 +95,13 @@ aspeed-mcu-runtime/
 
 ```sh
 # Full CI (RoT + SSP + ColdFire + QEMU test)
-dagger call ci --aspeed-rs ../aspeed-rs --aspeed-data ../aspeed-data
+dagger call ci
 
 # Individual steps
-dagger call check-rot --aspeed-rs ../aspeed-rs --aspeed-data ../aspeed-data
-dagger call check-ssp --aspeed-rs ../aspeed-rs --aspeed-data ../aspeed-data
+dagger call check-rot
+dagger call check-ssp
 dagger call check-coldfire
-dagger call qemu-test --aspeed-rs ../aspeed-rs --aspeed-data ../aspeed-data
+dagger call qemu-test
 ```
 
 ### AST2700 full flash image with NATS CA35 payload

@@ -7,13 +7,10 @@
 //
 // Usage (from the aspeed-mcu-runtime repo root):
 //
-//	dagger call check-rot --aspeed-rs ../aspeed-rs \
-//	                      --aspeed-data ../aspeed-data
-//	dagger call check-ssp --aspeed-rs ../aspeed-rs \
-//	                      --aspeed-data ../aspeed-data
+//	dagger call check-rot
+//	dagger call check-ssp
 //	dagger call check-coldfire
-//	dagger call qemu-test --aspeed-rs ../aspeed-rs \
-//	                      --aspeed-data ../aspeed-data
+//	dagger call qemu-test
 //	dagger call build-ast-2700-image --aspeed-rs ../aspeed-rs \
 //	                              --aspeed-data ../aspeed-data \
 //	                              --tamago ../tamago \
@@ -25,8 +22,11 @@
 //	                              --scree ../scree \
 //	                              --image-size 32M \
 //	                              --bmc-pb ../bmc-pb/ast2700a1 export --path ./out
-//	dagger call ci --aspeed-rs ../aspeed-rs \
-//	               --aspeed-data ../aspeed-data
+//	dagger call ci
+//
+// aspeed-rs and aspeed-data come from GitHub at pinned commits, except for the
+// image. For local changes to them, pass --aspeed-rs ../aspeed-rs or
+// --aspeed-data ../aspeed-data.
 package main
 
 import (
@@ -43,6 +43,11 @@ const (
 	stagexGo     = "stagex/pallet-go:sx2026.06.0"
 	stagexPallet = "stagex/pallet-cgo:sx2026.06.0" // go + clang/cc + make + coreutils
 	stagexLlvm   = "stagex/core-llvm:sx2026.06.0"
+
+	// What the firmware is built against unless --aspeed-rs or --aspeed-data
+	// names another one.
+	aspeedRsCommit   = "e10a8d1e7c0fd3867a2f872443f72a2614955903" // main
+	aspeedDataCommit = "f881d5e09efa02a9f39a667e878cc9415dbbd7e1" // main
 
 	// StageX user-qemu is x86_64-only (no qemu-system-arm), so QEMU smoke
 	// tests use a Debian-based qemu image that ships qemu-system-arm with the
@@ -86,6 +91,15 @@ var cargoFetch = []string{"cargo", "fetch", "-Z", "build-std=core"}
 
 type AspeedMcuRuntime struct{}
 
+// sibling returns dir, or if it is not given the repository of that name at the
+// pinned commit.
+func sibling(dir *dagger.Directory, repo, commit string) *dagger.Directory {
+	if dir != nil {
+		return dir
+	}
+	return dag.Git("https://github.com/kyanitecomputer/" + repo).Commit(commit).Tree()
+}
+
 // ── Container builders ────────────────────────────────────────────────────────
 
 // rustBase returns a StageX Rust container. StageX ships a pinned, rustup-less
@@ -104,8 +118,8 @@ func (m *AspeedMcuRuntime) rustBase(
 		From(stagexRust).
 		WithEnvVariable("CARGO_HOME", "/usr/local/cargo").
 		WithEnvVariable("RUSTC_BOOTSTRAP", "1").
-		WithDirectory("/build/aspeed-data", aspeedData).
-		WithDirectory("/build/aspeed-rs", aspeedRs).
+		WithDirectory("/build/aspeed-data", sibling(aspeedData, "aspeed-data", aspeedDataCommit)).
+		WithDirectory("/build/aspeed-rs", sibling(aspeedRs, "aspeed-rs", aspeedRsCommit)).
 		WithDirectory("/build/aspeed-mcu-runtime", src)
 }
 
@@ -226,7 +240,9 @@ func (m *AspeedMcuRuntime) CheckRot(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
+	// +optional
 	aspeedRs *dagger.Directory,
+	// +optional
 	aspeedData *dagger.Directory,
 ) error {
 	ctr := m.rotContainer(src, aspeedRs, aspeedData)
@@ -252,7 +268,9 @@ func (m *AspeedMcuRuntime) CheckSsp(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
+	// +optional
 	aspeedRs *dagger.Directory,
+	// +optional
 	aspeedData *dagger.Directory,
 ) error {
 	ctr := m.sspContainer(src, aspeedRs, aspeedData)
@@ -293,7 +311,9 @@ func (m *AspeedMcuRuntime) QemuTest(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
+	// +optional
 	aspeedRs *dagger.Directory,
+	// +optional
 	aspeedData *dagger.Directory,
 ) error {
 	build := m.rotContainer(src, aspeedRs, aspeedData)
@@ -447,7 +467,9 @@ func (m *AspeedMcuRuntime) Ci(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
+	// +optional
 	aspeedRs *dagger.Directory,
+	// +optional
 	aspeedData *dagger.Directory,
 ) (string, error) {
 	steps := []string{}
