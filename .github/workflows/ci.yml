@@ -1,7 +1,7 @@
 name: CI
 
-# Compiles the RoT and coprocessor firmware, runs the ColdFire host tests and
-# boots the AST1060 firmware in QEMU.
+# Compiles the RoT and coprocessor firmware and boots the AST1060 firmware in
+# QEMU.
 # The Dagger module fetches the sibling repositories from public GitHub at the
 # commits it pins, so this needs no secrets.
 

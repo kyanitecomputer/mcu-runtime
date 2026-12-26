@@ -12,8 +12,8 @@
 //! | AST2700 | SSP (Cortex-M4) | ARMv7E-M | Sensor/fan/IPC | `ast2700-ssp` |
 //! | AST2700 | TSP (Cortex-M4) | ARMv7E-M | CAN/LTPI/PSU | `ast2700-tsp` |
 //!
-//! The AST2400/AST2500 ColdFire V1 coprocessors share the same mission but
-//! run a separate C SDK (`app-coprocessor/coldfire/`) due to the M68K ISA.
+//! The ColdFire V1 of the AST2400 and AST2500 has the same mission, but no
+//! firmware yet.
 //!
 //! # Architecture
 //!

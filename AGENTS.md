@@ -5,15 +5,14 @@ put transient decisions and scratch notes in local (git-ignored) files, not here
 
 ## What this is
 
-Firmware for the auxiliary cores of ASPEED chips: boot and root of trust, sensor and fan
-coprocessors, and the ColdFire SDK. cairn builds its AST2700 images with `app-rot` from here.
+Firmware for the auxiliary cores of ASPEED chips, all of it in Rust: boot and root of trust,
+sensor and fan coprocessors. The code of every such core belongs here, never into cairn. cairn builds its AST2700 images with `app-rot` from here.
 
 ## Layout
 
 - `app-rot/` — BootMCU and AST10x0 firmware (Rust). `src/bin/` has the entry points and
   diagnostics; `rot_ast2700_bootmcu` is the one that ships.
 - `app-coprocessor/ssp/` — AST2600 and AST2700 SSP/TSP (Rust).
-- `app-coprocessor/coldfire/` — C SDK for the AST2400 and AST2500, with its own README.
 - `ipc-proto/` — hand-written codec for the IPC envelope of the schema repository. Keep the two
   in step.
 - `tools/` — Go programs, each a module of its own: use `GOWORK=off`.
@@ -24,7 +23,6 @@ coprocessors, and the ColdFire SDK. cairn builds its AST2700 images with `app-ro
 dagger call ci               # all of the below, what CI runs
 dagger call check-rot
 dagger call check-ssp
-dagger call check-coldfire   # host unit tests of the SDK
 dagger call qemu-test        # AST1060 firmware in QEMU
 ```
 
@@ -34,7 +32,6 @@ dagger call qemu-test        # AST1060 firmware in QEMU
 
 - Drivers belong in aspeed-rs, registers in aspeed-data. Here is only what makes a firmware.
 - The BootMCU core has no atomic instructions, and its firmware runs from SRAM without an allocator.
-- In ColdFire tasks, what must survive an `await` lives in the context struct, not on the stack.
 - Never commit vendor prebuilts or built images.
 - Don't claim that something works on hardware unless it was run on it; name the chip and stepping.
 

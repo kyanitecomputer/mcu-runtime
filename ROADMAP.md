@@ -120,36 +120,6 @@
 
 ---
 
-## app-coprocessor/coldfire (C + async.h — ColdFire V1 / M68K)
-
-### Current state: All milestones complete
-
-24/24 host unit tests pass. SDK is feature-complete for original scope.
-Covers AST2400 and AST2500 coprocessors (ColdFire V1 ISA_A+C, ~40KB SRAM).
-
-The ColdFire coprocessors share the same sensor/fan/IPC mission as the ARM
-SSP cores but are too constrained for Rust or a full MCTP/PLDM stack. They
-use raw mailbox IPC with the AP side.
-
-### Phase B: PAC header migration
-
-| Task | Description | Size |
-|------|-------------|------|
-| B-1 | Audit struct naming differences (hand-written vs generated) | S |
-| B-2 | Update HAL to use generated `ast2400.h` / `ast2500.h` | M |
-| B-3 | Remove hand-written `cvic.h`, `gpio.h`, `timer.h`, `uart.h` | S |
-
-### Phase C: Sensor subsystem (C)
-
-| Task | Description | Size |
-|------|-------------|------|
-| C-1 | Sensor data model (C structs, ISR-guarded store) | S |
-| C-2 | ADC + I2C poller tasks (async.h) | M |
-| C-3 | Fan control task (PID/table) | M |
-| C-4 | Mailbox IPC responder (raw protocol, cmd 0x01–0x12) | M |
-
----
-
 ## Tools
 
 | Tool | Description | Status |
