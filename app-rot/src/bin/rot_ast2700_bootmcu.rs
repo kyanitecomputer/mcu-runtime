@@ -27,7 +27,8 @@ use log::{error, info, warn};
 
 use panic_halt as _;
 
-const A35_PAYLOAD_SIZE: usize = 16 * 1024 * 1024;
+/// Largest CA35 payload that is loaded, well below SSP_LOAD_ADDR.
+const A35_PAYLOAD_MAX: usize = 64 * 1024 * 1024;
 const A35_LOAD_ADDR: usize = 0x83FF_FF60;
 // Load-placement compensation: A35_LOAD_ADDR + A35_LOAD_FUDGE is the BootMCU-space
 // address corresponding to the A35 binary's link text base. Adding the header's
@@ -146,9 +147,10 @@ fn dram_error_str(err: hal::sdrammc::DramError) -> &'static str {
 }
 
 /// Reads the A35 boot header (written by imgtools spi-image) and returns the
-/// absolute BootMCU-space entry address to jump to. Halts on an invalid header
+/// absolute BootMCU-space entry address to jump to and the length of the
+/// payload, rounded up to whole words. Halts on an invalid header
 /// rather than jumping to a guessed offset (which yields a silent hang).
-fn read_a35_entry_addr() -> usize {
+fn read_a35_header() -> (usize, usize) {
     let base = SPI_BASE + RAW_A35_HEADER_FLASH_OFFSET;
     let magic = rd32(base);
     let entry_off = rd32(base + 4);
@@ -158,7 +160,12 @@ fn read_a35_entry_addr() -> usize {
         error!("A35 BOOT HEADER INVALID magic={magic:#010X} - rebuild image with --psp-elf. Halting.");
         loop {}
     }
-    A35_LOAD_ADDR + A35_LOAD_FUDGE + entry_off as usize
+    let len = (payload_len as usize).next_multiple_of(4);
+    if len == 0 || len > A35_PAYLOAD_MAX {
+        error!("A35 payload length {payload_len:#010X} out of range. Halting.");
+        loop {}
+    }
+    (A35_LOAD_ADDR + A35_LOAD_FUDGE + entry_off as usize, len)
 }
 
 fn verify_payload(flash_offset: usize, dst: usize, len: usize) -> bool {
@@ -458,8 +465,8 @@ fn load_ca35_payload_a2(hw: scu::HwRev) -> Option<usize> {
 		let src =
 			unsafe { core::slice::from_raw_parts(A2_CA35_M77_STAGE_ADDR as *const u8, compressed_len) };
 		// Decompress into the load window. Size the destination to the whole
-		// region up to the staging area (the payload can exceed the legacy 16 MB
-		// A35_PAYLOAD_SIZE); the decoder writes exactly the uncompressed length.
+		// region up to the staging area (the payload can be tens of
+		// MB); the decoder writes exactly the uncompressed length.
 		let dst = unsafe {
 			core::slice::from_raw_parts_mut(
 				A2_CA35_LOAD_ADDR as *mut u8,
@@ -618,6 +625,9 @@ async fn main(_spawner: Spawner) {
         loop {}
     }
 
+    // End of the raw CA35 payload in flash, 0 for A2.
+    let mut a35_flash_end = 0;
+
     // A2 boots from the FLSH container: locate + authorize + load the CA35
     // payload by identifier. A1 (and unknown steppings) use the raw-header path.
     let a35_entry_addr = if hw == scu::HwRev::A2 {
@@ -632,24 +642,25 @@ async fn main(_spawner: Spawner) {
             }
         }
     } else {
-        let a35_entry_addr = read_a35_entry_addr();
+        let (a35_entry_addr, a35_len) = read_a35_header();
+        a35_flash_end = RAW_A35_PAYLOAD_FLASH_OFFSET + a35_len;
 
         info!(
             "A35 load={:#010X} entry={:#010X} size={:#010X}",
-            A35_LOAD_ADDR as u32, a35_entry_addr as u32, A35_PAYLOAD_SIZE as u32
+            A35_LOAD_ADDR as u32, a35_entry_addr as u32, a35_len as u32
         );
 
         let a35_loaded = match boot_mode {
             BootMode::NorFlash => load_payload_word_copy_first(
                 RAW_A35_PAYLOAD_FLASH_OFFSET,
                 A35_LOAD_ADDR,
-                A35_PAYLOAD_SIZE,
+                a35_len,
             ),
             _ => load_payload_from_boot_media(
                 boot_mode,
                 RAW_A35_PAYLOAD_FLASH_OFFSET,
                 A35_LOAD_ADDR,
-                A35_PAYLOAD_SIZE,
+                a35_len,
             ),
         };
         if !a35_loaded {
@@ -660,20 +671,24 @@ async fn main(_spawner: Spawner) {
         a35_entry_addr
     };
 
-    let ssp_loaded = load_payload_from_boot_media(
-        boot_mode,
-        RAW_SSP_PAYLOAD_FLASH_OFFSET,
-        SSP_LOAD_ADDR,
-        M4_PAYLOAD_SIZE,
-    );
+    // A CA35 payload that reaches the place of a coprocessor's firmware leaves
+    // no room for it: what is there is not firmware.
+    let ssp_loaded = a35_flash_end <= RAW_SSP_PAYLOAD_FLASH_OFFSET
+        && load_payload_from_boot_media(
+            boot_mode,
+            RAW_SSP_PAYLOAD_FLASH_OFFSET,
+            SSP_LOAD_ADDR,
+            M4_PAYLOAD_SIZE,
+        );
     info!("Load SSP {}", if ssp_loaded { "OK" } else { "SKIP" });
 
-    let tsp_loaded = load_payload_from_boot_media(
-        boot_mode,
-        RAW_TSP_PAYLOAD_FLASH_OFFSET,
-        TSP_LOAD_ADDR,
-        M4_PAYLOAD_SIZE,
-    );
+    let tsp_loaded = a35_flash_end <= RAW_TSP_PAYLOAD_FLASH_OFFSET
+        && load_payload_from_boot_media(
+            boot_mode,
+            RAW_TSP_PAYLOAD_FLASH_OFFSET,
+            TSP_LOAD_ADDR,
+            M4_PAYLOAD_SIZE,
+        );
     info!("Load TSP {}", if tsp_loaded { "OK" } else { "SKIP" });
 
     let mut ipc = Ipc1::new();
