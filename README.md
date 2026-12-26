@@ -13,7 +13,6 @@ chip and the ones that watch it. The main cores run something else, such as
 |---|---|---|
 | `app-rot/` | Boot and root of trust: AST2700 BootMCU, AST1060 | Rust, [Embassy](https://embassy.dev) |
 | `app-coprocessor/ssp/` | Sensors and fans on the AST2600 and AST2700 | Rust, Embassy |
-| `app-coprocessor/coldfire/` | SDK for the ColdFire core of the AST2400 and AST2500, see [its README](app-coprocessor/coldfire/README.md) | C |
 | `ipc-proto/` | Messages between the cores | Rust |
 | `tools/` | Loaders for booting over UART, and a tool that builds flash images | Go |
 
@@ -23,7 +22,7 @@ chip and the ones that watch it. The main cores run something else, such as
 |---|---|---|
 | AST2700 BootMCU | Trains the DRAM, starts the main cores | works on hardware |
 | AST1060 | Checks the firmware of a server before it starts | boots on hardware; the checks are in progress |
-| AST2400, AST2500 ColdFire | Helper core | passes its tests on the host |
+| AST2400, AST2500 ColdFire | Sensors, fans | nothing yet, planned in Rust |
 | AST2600 SSP | Sensors, fans | compiles |
 | AST1040, AST1080, AST2700 SSP and TSP | | stubs |
 
@@ -36,7 +35,6 @@ You need [Dagger](https://dagger.io), which fetches [aspeed-rs](https://github.c
 dagger call ci               # everything CI runs, with a boot test in QEMU
 dagger call check-rot        # or one part of it
 dagger call check-ssp
-dagger call check-coldfire
 dagger call qemu-test
 ```
 

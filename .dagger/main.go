@@ -9,7 +9,6 @@
 //
 //	dagger call check-rot
 //	dagger call check-ssp
-//	dagger call check-coldfire
 //	dagger call qemu-test
 //	dagger call build-ast-2700-image --aspeed-rs ../aspeed-rs \
 //	                              --aspeed-data ../aspeed-data \
@@ -150,17 +149,6 @@ func (m *AspeedMcuRuntime) qemuRunner() *dagger.Container {
 	return dag.Container().From(qemuImage)
 }
 
-// coldfireContainer builds a StageX pallet-cgo container for the ColdFire host
-// tests. pallet-cgo bundles make + a C compiler (cc = clang) + coreutils; the
-// distroless pallet-gcc image lacks make/shell. The host tests are portable
-// C11, so cc (clang) stands in for gcc — passed as CC=cc by CheckColdfire.
-func (m *AspeedMcuRuntime) coldfireContainer(src *dagger.Directory) *dagger.Container {
-	return dag.Container().
-		From(stagexPallet).
-		WithDirectory("/src", src).
-		WithWorkdir("/src/app-coprocessor/coldfire")
-}
-
 // bootmcuFirmwareELF builds the AST2700 BootMCU firmware ELF in the StageX rust
 // container. StageX ships no prebuilt riscv32 std, so core is built via
 // -Zbuild-std (RUSTC_BOOTSTRAP unlocks it on the pinned stable toolchain) —
@@ -289,21 +277,6 @@ func (m *AspeedMcuRuntime) CheckSsp(
 		}
 	}
 	return nil
-}
-
-// CheckColdfire runs the ColdFire SDK host unit tests (make check).
-func (m *AspeedMcuRuntime) CheckColdfire(
-	ctx context.Context,
-	// +defaultPath="."
-	src *dagger.Directory,
-) error {
-	// `make clean` first so any stale (locally-built, glibc-linked) host-test
-	// binaries in the source tree are rebuilt with the container's cc.
-	_, err := m.coldfireContainer(src).
-		WithExec([]string{"make", "clean", "CC=cc"}).
-		WithExec([]string{"make", "check", "CC=cc"}).
-		Sync(ctx)
-	return err
 }
 
 // QemuTest builds AST1060 firmware and runs it under QEMU to verify UART output.
@@ -462,7 +435,7 @@ func (m *AspeedMcuRuntime) BuildAst2700Image(
 	return ctr.Directory("/out").Sync(ctx)
 }
 
-// Ci runs the full pipeline: CheckRot + CheckSsp + CheckColdfire + QemuTest.
+// Ci runs the full pipeline: CheckRot + CheckSsp + QemuTest.
 func (m *AspeedMcuRuntime) Ci(
 	ctx context.Context,
 	// +defaultPath="."
@@ -483,11 +456,6 @@ func (m *AspeedMcuRuntime) Ci(
 		return "", fmt.Errorf("check-ssp: %w", err)
 	}
 	steps = append(steps, "check-ssp: ok")
-
-	if err := m.CheckColdfire(ctx, src); err != nil {
-		return "", fmt.Errorf("check-coldfire: %w", err)
-	}
-	steps = append(steps, "check-coldfire: ok")
 
 	if err := m.QemuTest(ctx, src, aspeedRs, aspeedData); err != nil {
 		return "", fmt.Errorf("qemu-test: %w", err)

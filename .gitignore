@@ -19,17 +19,6 @@ tools/aspeed-uart-load/aspeed-uart-load
 # Go tool binaries
 tools/ast1060-load/ast1060-load
 
-# ColdFire build artifacts
-app-coprocessor/coldfire/test/host/test_executor
-app-coprocessor/coldfire/test/host/test_async_sm
-app-coprocessor/coldfire/test/host/test_ring
-app-coprocessor/coldfire/test/host/*.o
-app-coprocessor/coldfire/test/host/*.gcda
-app-coprocessor/coldfire/test/host/*.gcno
-app-coprocessor/coldfire/*.bin
-app-coprocessor/coldfire/*.elf
-app-coprocessor/coldfire/*.map
-
 # Prebuilt test image blobs and object files in tools/
 tools/*.elf
 tools/*.bin
