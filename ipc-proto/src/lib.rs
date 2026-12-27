@@ -8,14 +8,11 @@
 //! (CA35) sides that share the same `.proto`.
 //!
 //! `no_std`, no allocation: encode/decode operate on caller-provided buffers.
-//! Only the small scalar message set the BootMCU needs is implemented; unknown
-//! fields are skipped on decode so the schema can grow without breaking it.
-//!
-//! Field numbers (must match `ipc.proto`):
-//! - `IpcEnvelope`: 1 `seq`, 2 `ping`, 3 `pong`, 4 `get_rot_status`, 5 `rot_status`
-//! - `Ping`/`Pong`: 1 `nonce`
-//! - `RotStatus`: 1 `silicon_rev`, 2 `caliptra_flow_status`,
-//!   3 `caliptra_boot_status`, 4 `secure_boot_enabled`, 5 `caliptra_rt_ready`
+//! Only scalar fields are implemented; unknown fields are skipped on decode so
+//! the schema can grow without breaking it. The names and field numbers are
+//! those of `ipc.proto`, enums are plain numbers. `testdata/messages.txt` has the
+//! encoding of every control message, and Cairn's `pkg/control` tests its Go
+//! side against the same file.
 
 #![cfg_attr(not(test), no_std)]
 
@@ -23,20 +20,191 @@
 /// length prefix the transport prepends.
 pub const MAX_ENVELOPE_LEN: usize = 31;
 
+/// Largest encoded envelope that fits one slot of the rings in shared memory,
+/// which carry the control messages.
+pub const MAX_CONTROL_LEN: usize = 124;
+
+/// The body of a message is never longer than this.
+const MAX_BODY_LEN: usize = 64;
+
 // Protobuf wire types.
 const WT_VARINT: u8 = 0;
 const WT_I64: u8 = 1;
 const WT_LEN: u8 = 2;
 const WT_I32: u8 = 5;
 
-/// Decoded `RotStatus` (see `ipc.proto`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct RotStatus {
-    pub silicon_rev: u32,
-    pub caliptra_flow_status: u32,
-    pub caliptra_boot_status: u32,
-    pub secure_boot_enabled: bool,
-    pub caliptra_rt_ready: bool,
+/// A field of a message, in proto3 encoding: the default is left out.
+trait Scalar: Sized {
+    fn to_wire(&self) -> u64;
+    fn from_wire(v: u64) -> Self;
+}
+
+/// `uint32` and enums.
+impl Scalar for u32 {
+    fn to_wire(&self) -> u64 {
+        *self as u64
+    }
+    fn from_wire(v: u64) -> Self {
+        v as u32
+    }
+}
+
+/// `sint32`, in zigzag encoding.
+impl Scalar for i32 {
+    fn to_wire(&self) -> u64 {
+        ((*self << 1) ^ (*self >> 31)) as u32 as u64
+    }
+    fn from_wire(v: u64) -> Self {
+        let v = v as u32;
+        ((v >> 1) as i32) ^ -((v & 1) as i32)
+    }
+}
+
+impl Scalar for bool {
+    fn to_wire(&self) -> u64 {
+        *self as u64
+    }
+    fn from_wire(v: u64) -> Self {
+        v != 0
+    }
+}
+
+macro_rules! message {
+    ($(#[$doc:meta])* $name:ident { $($(#[$fdoc:meta])* $field:ident: $type:ty = $number:literal,)* }) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+        pub struct $name {
+            $($(#[$fdoc])* pub $field: $type,)*
+        }
+
+        impl $name {
+            /// Encodes the message without its envelope, which is what
+            /// `ControlStart::checksum` is computed over.
+            pub fn encode(&self, buf: &mut [u8]) -> Option<usize> {
+                let mut pos = 0;
+                let ok = true $(&& put_scalar(buf, &mut pos, $number, &self.$field))*;
+                ok.then_some(pos)
+            }
+
+            fn decode(buf: &[u8]) -> Option<Self> {
+                let mut m = Self::default();
+                let mut pos = 0;
+                while pos < buf.len() {
+                    let tag = get_tag(buf, &mut pos)?;
+                    match (tag >> 3, (tag & 0x7) as u8) {
+                        $(($number, WT_VARINT) => m.$field = Scalar::from_wire(get_varint(buf, &mut pos)?),)*
+                        (_, wire) => skip_field(buf, &mut pos, wire)?,
+                    }
+                }
+                Some(m)
+            }
+        }
+    };
+}
+
+message! {
+    /// Body of `Ping` and `Pong`.
+    Nonce {
+        nonce: u32 = 1,
+    }
+}
+
+message! {
+    RotStatus {
+        silicon_rev: u32 = 1,
+        caliptra_flow_status: u32 = 2,
+        caliptra_boot_status: u32 = 3,
+        secure_boot_enabled: bool = 4,
+        caliptra_rt_ready: bool = 5,
+    }
+}
+
+message! {
+    ControlHello {
+        version: u32 = 1,
+        chip: u32 = 2,
+        build: u32 = 3,
+        /// Bit n is sensor kind n.
+        sensor_kinds: u32 = 4,
+        max_sensors: u32 = 5,
+        max_fans: u32 = 6,
+        checksum: u32 = 7,
+    }
+}
+
+message! {
+    ControlHeartbeat {
+        count: u32 = 1,
+        uptime_seconds: u32 = 2,
+        /// `ControlLoopState`
+        loop_state: u32 = 3,
+        host_on: bool = 4,
+    }
+}
+
+message! {
+    ControlSensor {
+        index: u32 = 1,
+        /// `ControlSensorKind`
+        kind: u32 = 2,
+        bus: u32 = 3,
+        address: u32 = 4,
+        channel: u32 = 5,
+        multiplier: i32 = 6,
+        divisor: u32 = 7,
+        offset: i32 = 8,
+        interval_ms: u32 = 9,
+        host_only: bool = 10,
+    }
+}
+
+message! {
+    ControlFan {
+        index: u32 = 1,
+        pwm: u32 = 2,
+        tach: u32 = 3,
+        input: u32 = 4,
+        min_duty_percent: u32 = 5,
+        critical: i32 = 6,
+        points: u32 = 7,
+    }
+}
+
+message! {
+    ControlCurvePoint {
+        fan: u32 = 1,
+        index: u32 = 2,
+        input: i32 = 3,
+        duty_percent: u32 = 4,
+    }
+}
+
+message! {
+    ControlStart {
+        sensors: u32 = 1,
+        fans: u32 = 2,
+        checksum: u32 = 3,
+    }
+}
+
+message! {
+    ControlReading {
+        index: u32 = 1,
+        value: i32 = 2,
+        age_ms: u32 = 3,
+        valid: bool = 4,
+    }
+}
+
+message! {
+    ControlFanStatus {
+        index: u32 = 1,
+        duty_percent: u32 = 2,
+        rpm: u32 = 3,
+        released: bool = 4,
+        /// `ControlReleaseReason`
+        reason: u32 = 5,
+    }
 }
 
 /// The `IpcEnvelope.payload` oneof.
@@ -48,6 +216,14 @@ pub enum Payload {
     Pong(u32),
     GetRotStatus,
     RotStatus(RotStatus),
+    ControlHello(ControlHello),
+    ControlHeartbeat(ControlHeartbeat),
+    ControlSensor(ControlSensor),
+    ControlFan(ControlFan),
+    ControlCurvePoint(ControlCurvePoint),
+    ControlStart(ControlStart),
+    ControlReading(ControlReading),
+    ControlFanStatus(ControlFanStatus),
 }
 
 /// A decoded/encodable `IpcEnvelope`.
@@ -94,6 +270,9 @@ fn get_varint(buf: &[u8], pos: &mut usize) -> Option<u64> {
         }
         let byte = buf[*pos];
         *pos += 1;
+        if shift == 63 && byte > 1 {
+            return None; // more than 64 bits
+        }
         value |= ((byte & 0x7f) as u64) << shift;
         if byte & 0x80 == 0 {
             return Some(value);
@@ -102,84 +281,19 @@ fn get_varint(buf: &[u8], pos: &mut usize) -> Option<u64> {
     }
 }
 
+/// Read a tag. Field number 0 does not exist.
+fn get_tag(buf: &[u8], pos: &mut usize) -> Option<u64> {
+    get_varint(buf, pos).filter(|tag| tag >> 3 != 0)
+}
+
 fn put_tag(buf: &mut [u8], pos: &mut usize, field: u8, wire: u8) -> bool {
     put_varint(buf, pos, ((field as u64) << 3) | wire as u64)
 }
 
-/// Encode a proto3 scalar `uint32` field, omitting it when zero (proto3 default).
-fn put_u32(buf: &mut [u8], pos: &mut usize, field: u8, v: u32) -> bool {
-    if v == 0 {
-        return true;
-    }
-    put_tag(buf, pos, field, WT_VARINT) && put_varint(buf, pos, v as u64)
-}
-
-/// Encode a proto3 `bool` field, omitting it when false (proto3 default).
-fn put_bool(buf: &mut [u8], pos: &mut usize, field: u8, v: bool) -> bool {
-    if !v {
-        return true;
-    }
-    put_tag(buf, pos, field, WT_VARINT) && put_varint(buf, pos, 1)
-}
-
-// ── RotStatus body ────────────────────────────────────────────────────────────
-
-fn encode_rot_status(rs: &RotStatus, buf: &mut [u8]) -> Option<usize> {
-    let mut pos = 0;
-    let ok = put_u32(buf, &mut pos, 1, rs.silicon_rev)
-        && put_u32(buf, &mut pos, 2, rs.caliptra_flow_status)
-        && put_u32(buf, &mut pos, 3, rs.caliptra_boot_status)
-        && put_bool(buf, &mut pos, 4, rs.secure_boot_enabled)
-        && put_bool(buf, &mut pos, 5, rs.caliptra_rt_ready);
-    if ok {
-        Some(pos)
-    } else {
-        None
-    }
-}
-
-fn decode_rot_status(buf: &[u8]) -> Option<RotStatus> {
-    let mut rs = RotStatus::default();
-    let mut pos = 0;
-    while pos < buf.len() {
-        let tag = get_varint(buf, &mut pos)?;
-        let field = (tag >> 3) as u8;
-        let wire = (tag & 0x7) as u8;
-        match (field, wire) {
-            (1, WT_VARINT) => rs.silicon_rev = get_varint(buf, &mut pos)? as u32,
-            (2, WT_VARINT) => rs.caliptra_flow_status = get_varint(buf, &mut pos)? as u32,
-            (3, WT_VARINT) => rs.caliptra_boot_status = get_varint(buf, &mut pos)? as u32,
-            (4, WT_VARINT) => rs.secure_boot_enabled = get_varint(buf, &mut pos)? != 0,
-            (5, WT_VARINT) => rs.caliptra_rt_ready = get_varint(buf, &mut pos)? != 0,
-            _ => skip_field(buf, &mut pos, wire)?,
-        }
-    }
-    Some(rs)
-}
-
-/// Body of a message with a single `nonce` (field 1) — Ping and Pong.
-fn encode_nonce(nonce: u32, buf: &mut [u8]) -> Option<usize> {
-    let mut pos = 0;
-    if put_u32(buf, &mut pos, 1, nonce) {
-        Some(pos)
-    } else {
-        None
-    }
-}
-
-fn decode_nonce(buf: &[u8]) -> Option<u32> {
-    let mut nonce = 0u32;
-    let mut pos = 0;
-    while pos < buf.len() {
-        let tag = get_varint(buf, &mut pos)?;
-        let field = (tag >> 3) as u8;
-        let wire = (tag & 0x7) as u8;
-        match (field, wire) {
-            (1, WT_VARINT) => nonce = get_varint(buf, &mut pos)? as u32,
-            _ => skip_field(buf, &mut pos, wire)?,
-        }
-    }
-    Some(nonce)
+/// Encode a scalar field, omitting it when it has the proto3 default.
+fn put_scalar(buf: &mut [u8], pos: &mut usize, field: u8, v: &impl Scalar) -> bool {
+    let v = v.to_wire();
+    v == 0 || (put_tag(buf, pos, field, WT_VARINT) && put_varint(buf, pos, v))
 }
 
 /// Advance `pos` past a field of the given wire type. None on truncation or an
@@ -221,65 +335,61 @@ fn put_submessage(buf: &mut [u8], pos: &mut usize, field: u8, body: &[u8]) -> bo
 /// sub-message is used internally (no allocation).
 pub fn encode(env: &Envelope, out: &mut [u8]) -> Option<usize> {
     let mut pos = 0;
-    if !put_u32(out, &mut pos, 1, env.seq) {
+    if !put_scalar(out, &mut pos, 1, &env.seq) {
         return None;
     }
-    let mut scratch = [0u8; 32];
-    match &env.payload {
-        Payload::None => {}
-        Payload::Ping(n) => {
-            let len = encode_nonce(*n, &mut scratch)?;
-            if !put_submessage(out, &mut pos, 2, &scratch[..len]) {
-                return None;
-            }
-        }
-        Payload::Pong(n) => {
-            let len = encode_nonce(*n, &mut scratch)?;
-            if !put_submessage(out, &mut pos, 3, &scratch[..len]) {
-                return None;
-            }
-        }
-        Payload::GetRotStatus => {
-            if !put_submessage(out, &mut pos, 4, &[]) {
-                return None;
-            }
-        }
-        Payload::RotStatus(rs) => {
-            let len = encode_rot_status(rs, &mut scratch)?;
-            if !put_submessage(out, &mut pos, 5, &scratch[..len]) {
-                return None;
-            }
-        }
-    }
-    Some(pos)
+    let mut body = [0u8; MAX_BODY_LEN];
+    let (field, len) = match &env.payload {
+        Payload::None => return Some(pos),
+        Payload::Ping(nonce) => (2, Nonce { nonce: *nonce }.encode(&mut body)?),
+        Payload::Pong(nonce) => (3, Nonce { nonce: *nonce }.encode(&mut body)?),
+        Payload::GetRotStatus => (4, 0),
+        Payload::RotStatus(m) => (5, m.encode(&mut body)?),
+        Payload::ControlHello(m) => (6, m.encode(&mut body)?),
+        Payload::ControlHeartbeat(m) => (7, m.encode(&mut body)?),
+        Payload::ControlSensor(m) => (8, m.encode(&mut body)?),
+        Payload::ControlFan(m) => (9, m.encode(&mut body)?),
+        Payload::ControlCurvePoint(m) => (10, m.encode(&mut body)?),
+        Payload::ControlStart(m) => (11, m.encode(&mut body)?),
+        Payload::ControlReading(m) => (12, m.encode(&mut body)?),
+        Payload::ControlFanStatus(m) => (13, m.encode(&mut body)?),
+    };
+    put_submessage(out, &mut pos, field, &body[..len]).then_some(pos)
 }
 
 /// Decode an `IpcEnvelope` from `buf`. Unknown fields are skipped; the last
-/// oneof case present wins (proto3 semantics). Returns `None` on malformed input.
+/// oneof case present wins. A message that is there twice is not merged, as no
+/// encoder of ours writes one twice. Returns `None` on malformed input.
 pub fn decode(buf: &[u8]) -> Option<Envelope> {
-    let mut env = Envelope {
-        seq: 0,
-        payload: Payload::None,
-    };
+    let mut env = Envelope::new(0, Payload::None);
     let mut pos = 0;
     while pos < buf.len() {
-        let tag = get_varint(buf, &mut pos)?;
-        let field = (tag >> 3) as u8;
-        let wire = (tag & 0x7) as u8;
-        match (field, wire) {
-            (1, WT_VARINT) => env.seq = get_varint(buf, &mut pos)? as u32,
-            (2, WT_LEN) => env.payload = Payload::Ping(read_len_msg(buf, &mut pos, decode_nonce)?),
-            (3, WT_LEN) => env.payload = Payload::Pong(read_len_msg(buf, &mut pos, decode_nonce)?),
-            (4, WT_LEN) => {
-                let body = read_len_slice(buf, &mut pos)?;
-                let _ = body; // empty message
-                env.payload = Payload::GetRotStatus;
-            }
-            (5, WT_LEN) => {
-                env.payload = Payload::RotStatus(read_len_msg(buf, &mut pos, decode_rot_status)?)
-            }
-            _ => skip_field(buf, &mut pos, wire)?,
+        let tag = get_tag(buf, &mut pos)?;
+        let (field, wire) = (tag >> 3, (tag & 0x7) as u8);
+        if (field, wire) == (1, WT_VARINT) {
+            env.seq = Scalar::from_wire(get_varint(buf, &mut pos)?);
+            continue;
         }
+        if wire != WT_LEN {
+            skip_field(buf, &mut pos, wire)?;
+            continue;
+        }
+        let body = read_len_slice(buf, &mut pos)?;
+        env.payload = match field {
+            2 => Payload::Ping(Nonce::decode(body)?.nonce),
+            3 => Payload::Pong(Nonce::decode(body)?.nonce),
+            4 => Payload::GetRotStatus,
+            5 => Payload::RotStatus(RotStatus::decode(body)?),
+            6 => Payload::ControlHello(ControlHello::decode(body)?),
+            7 => Payload::ControlHeartbeat(ControlHeartbeat::decode(body)?),
+            8 => Payload::ControlSensor(ControlSensor::decode(body)?),
+            9 => Payload::ControlFan(ControlFan::decode(body)?),
+            10 => Payload::ControlCurvePoint(ControlCurvePoint::decode(body)?),
+            11 => Payload::ControlStart(ControlStart::decode(body)?),
+            12 => Payload::ControlReading(ControlReading::decode(body)?),
+            13 => Payload::ControlFanStatus(ControlFanStatus::decode(body)?),
+            _ => continue,
+        };
     }
     Some(env)
 }
@@ -291,12 +401,6 @@ fn read_len_slice<'a>(buf: &'a [u8], pos: &mut usize) -> Option<&'a [u8]> {
     let body = &buf[*pos..end];
     *pos = end;
     Some(body)
-}
-
-/// Read a length-delimited sub-message and decode it with `f`.
-fn read_len_msg<T>(buf: &[u8], pos: &mut usize, f: fn(&[u8]) -> Option<T>) -> Option<T> {
-    let body = read_len_slice(buf, pos)?;
-    f(body)
 }
 
 #[cfg(test)]
@@ -370,5 +474,114 @@ mod tests {
     fn truncated_is_none() {
         assert!(decode(&[0x08]).is_none()); // varint tag with no value
         assert!(decode(&[0x12, 0x05, 0x00]).is_none()); // len says 5, only 1 byte
+    }
+
+    #[test]
+    fn invalid_is_none() {
+        let mut long = [0x80; 11];
+        long[0] = 0x08; // seq
+        long[10] = 0x02; // the 65th bit
+        assert!(decode(&long).is_none());
+        long[10] = 0x01;
+        assert!(decode(&long).is_some());
+        assert!(decode(&[0x00, 0x05]).is_none()); // field number 0
+        assert!(decode(&[0x42, 0x02, 0x00, 0x05]).is_none()); // in a ControlSensor
+    }
+
+    /// The messages of `testdata/messages.txt`, in its order.
+    fn golden() -> [Envelope; 10] {
+        let m = |payload| Envelope::new(0, payload);
+        [
+            Envelope::new(
+                7,
+                Payload::ControlHello(ControlHello {
+                    version: 1,
+                    chip: 2600,
+                    build: u32::MAX,
+                    sensor_kinds: 62,
+                    max_sensors: 64,
+                    max_fans: 16,
+                    checksum: 0xDEAD_BEEF,
+                }),
+            ),
+            m(Payload::ControlHeartbeat(ControlHeartbeat {
+                count: u32::MAX,
+                uptime_seconds: 86400,
+                loop_state: 2,
+                host_on: true,
+            })),
+            m(Payload::ControlHeartbeat(ControlHeartbeat::default())),
+            m(Payload::ControlSensor(ControlSensor {
+                index: 63,
+                kind: 5,
+                bus: u32::MAX,
+                address: u32::MAX,
+                channel: u32::MAX,
+                multiplier: i32::MIN,
+                divisor: u32::MAX,
+                offset: i32::MAX,
+                interval_ms: 60_000,
+                host_only: true,
+            })),
+            m(Payload::ControlSensor(ControlSensor {
+                kind: 1,
+                multiplier: 65,
+                divisor: 4,
+                interval_ms: 1000,
+                ..Default::default()
+            })),
+            m(Payload::ControlFan(ControlFan {
+                index: 1,
+                pwm: 2,
+                tach: 3,
+                input: 4,
+                min_duty_percent: 30,
+                critical: 93_000,
+                points: 2,
+            })),
+            m(Payload::ControlCurvePoint(ControlCurvePoint {
+                fan: 1,
+                index: 1,
+                input: -40_000,
+                duty_percent: 100,
+            })),
+            m(Payload::ControlStart(ControlStart {
+                sensors: 3,
+                fans: 1,
+                checksum: 0x1234_5678,
+            })),
+            m(Payload::ControlReading(ControlReading {
+                index: 2,
+                value: -1500,
+                age_ms: 20,
+                valid: true,
+            })),
+            m(Payload::ControlFanStatus(ControlFanStatus {
+                index: 1,
+                duty_percent: 100,
+                rpm: 5000,
+                released: true,
+                reason: 4,
+            })),
+        ]
+    }
+
+    #[test]
+    fn golden_control_messages() {
+        let lines: Vec<&str> = include_str!("../testdata/messages.txt")
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .collect();
+        assert_eq!(lines.len(), golden().len());
+        for (line, env) in lines.iter().zip(golden()) {
+            let mut buf = [0u8; MAX_CONTROL_LEN];
+            let n = encode(&env, &mut buf).expect("encode");
+            let hex: String = buf[..n].iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(hex, line.split(' ').next().unwrap(), "{line}");
+            assert_eq!(decode(&buf[..n]), Some(env));
+            for short in 0..n {
+                assert_eq!(encode(&env, &mut buf[..short]), None);
+            }
+        }
     }
 }

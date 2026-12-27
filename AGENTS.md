@@ -14,13 +14,14 @@ sensor and fan coprocessors. The code of every such core belongs here, never int
   diagnostics; `rot_ast2700_bootmcu` is the one that ships.
 - `app-coprocessor/ssp/` — AST2600 and AST2700 SSP/TSP (Rust).
 - `ipc-proto/` — hand-written codec for the IPC envelope of the schema repository. Keep the two
-  in step.
+  in step. `testdata/messages.txt` is the same file as in Cairn's `pkg/control`.
 - `tools/` — Go programs, each a module of its own: use `GOWORK=off`.
 
 ## Checks
 
 ```sh
 dagger call ci               # all of the below, what CI runs
+dagger call test-ipc-proto   # host tests, `cargo test` in ipc-proto does the same
 dagger call check-rot
 dagger call check-ssp
 dagger call qemu-test        # AST1060 firmware in QEMU

@@ -279,6 +279,21 @@ func (m *AspeedMcuRuntime) CheckSsp(
 	return nil
 }
 
+// TestIpcProto runs the host tests of the messages between the cores.
+func (m *AspeedMcuRuntime) TestIpcProto(
+	ctx context.Context,
+	// +defaultPath="."
+	src *dagger.Directory,
+) error {
+	_, err := dag.Container().
+		From(stagexRust).
+		WithDirectory("/build/ipc-proto", src.Directory("ipc-proto")).
+		WithWorkdir("/build/ipc-proto").
+		WithExec([]string{"cargo", "test", "--lib", "--locked"}).
+		Sync(ctx)
+	return err
+}
+
 // QemuTest builds AST1060 firmware and runs it under QEMU to verify UART output.
 func (m *AspeedMcuRuntime) QemuTest(
 	ctx context.Context,
@@ -446,6 +461,11 @@ func (m *AspeedMcuRuntime) Ci(
 	aspeedData *dagger.Directory,
 ) (string, error) {
 	steps := []string{}
+
+	if err := m.TestIpcProto(ctx, src); err != nil {
+		return "", fmt.Errorf("test-ipc-proto: %w", err)
+	}
+	steps = append(steps, "test-ipc-proto: ok")
 
 	if err := m.CheckRot(ctx, src, aspeedRs, aspeedData); err != nil {
 		return "", fmt.Errorf("check-rot: %w", err)
