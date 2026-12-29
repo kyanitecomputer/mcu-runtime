@@ -1,4 +1,4 @@
-# aspeed-mcu-runtime — Roadmap
+# mcu-runtime — Roadmap
 
 ## app-rot (Root of Trust firmware)
 
