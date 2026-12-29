@@ -1,11 +1,11 @@
-// Dagger CI module for aspeed-mcu-runtime.
+// Dagger CI module for mcu-runtime.
 //
 // All containers use StageX images for reproducible, minimal builds. StageX
 // ships a pinned, rustup-less Rust toolchain, so the embedded firmware is
 // checked with -Zbuild-std=core (rust-src is bundled; RUSTC_BOOTSTRAP unlocks
 // it on stable).
 //
-// Usage (from the aspeed-mcu-runtime repo root):
+// Usage (from the mcu-runtime repo root):
 //
 //	dagger call check-rot
 //	dagger call check-ssp
@@ -33,7 +33,7 @@ import (
 	"fmt"
 	"strings"
 
-	"dagger/aspeed-mcu-runtime/internal/dagger"
+	"dagger/mcu-runtime/internal/dagger"
 )
 
 const (
@@ -88,7 +88,7 @@ var qemuTargets = []struct {
 // same container.
 var cargoFetch = []string{"cargo", "fetch", "-Z", "build-std=core"}
 
-type AspeedMcuRuntime struct{}
+type McuRuntime struct{}
 
 // sibling returns dir, or if it is not given the repository of that name at the
 // pinned commit.
@@ -108,7 +108,7 @@ func sibling(dir *dagger.Directory, repo, commit string) *dagger.Directory {
 //
 // No cache volume holds the cargo registry: cargo unpacks crates without a lock
 // that works across containers, so that parallel builds break each other.
-func (m *AspeedMcuRuntime) rustBase(
+func (m *McuRuntime) rustBase(
 	src *dagger.Directory,
 	aspeedRs *dagger.Directory,
 	aspeedData *dagger.Directory,
@@ -119,33 +119,33 @@ func (m *AspeedMcuRuntime) rustBase(
 		WithEnvVariable("RUSTC_BOOTSTRAP", "1").
 		WithDirectory("/build/aspeed-data", sibling(aspeedData, "aspeed-data", aspeedDataCommit)).
 		WithDirectory("/build/aspeed-rs", sibling(aspeedRs, "aspeed-rs", aspeedRsCommit)).
-		WithDirectory("/build/aspeed-mcu-runtime", src)
+		WithDirectory("/build/mcu-runtime", src)
 }
 
-func (m *AspeedMcuRuntime) rotContainer(
+func (m *McuRuntime) rotContainer(
 	src *dagger.Directory,
 	aspeedRs *dagger.Directory,
 	aspeedData *dagger.Directory,
 ) *dagger.Container {
 	return m.rustBase(src, aspeedRs, aspeedData).
-		WithWorkdir("/build/aspeed-mcu-runtime/app-rot").
+		WithWorkdir("/build/mcu-runtime/app-rot").
 		WithExec(cargoFetch)
 }
 
-func (m *AspeedMcuRuntime) sspContainer(
+func (m *McuRuntime) sspContainer(
 	src *dagger.Directory,
 	aspeedRs *dagger.Directory,
 	aspeedData *dagger.Directory,
 ) *dagger.Container {
 	return m.rustBase(src, aspeedRs, aspeedData).
-		WithWorkdir("/build/aspeed-mcu-runtime/app-coprocessor/ssp").
+		WithWorkdir("/build/mcu-runtime/app-coprocessor/ssp").
 		WithExec(cargoFetch)
 }
 
 // qemuRunner returns a container that can execute ARM firmware under
 // qemu-system-arm. The firmware ELF is built separately in the StageX rust
 // container and copied in, so no cross-libc binary stitching is needed.
-func (m *AspeedMcuRuntime) qemuRunner() *dagger.Container {
+func (m *McuRuntime) qemuRunner() *dagger.Container {
 	return dag.Container().From(qemuImage)
 }
 
@@ -153,15 +153,15 @@ func (m *AspeedMcuRuntime) qemuRunner() *dagger.Container {
 // container. StageX ships no prebuilt riscv32 std, so core is built via
 // -Zbuild-std (RUSTC_BOOTSTRAP unlocks it on the pinned stable toolchain) —
 // the same rustup-less approach proven by CheckRot.
-func (m *AspeedMcuRuntime) bootmcuFirmwareELF(
+func (m *McuRuntime) bootmcuFirmwareELF(
 	src *dagger.Directory,
 	aspeedRs *dagger.Directory,
 	aspeedData *dagger.Directory,
 ) *dagger.File {
-	elf := "/build/aspeed-mcu-runtime/app-rot/target/" +
+	elf := "/build/mcu-runtime/app-rot/target/" +
 		bootmcuTarget + "/release/" + bootmcuBin
 	return m.rustBase(src, aspeedRs, aspeedData).
-		WithWorkdir("/build/aspeed-mcu-runtime/app-rot").
+		WithWorkdir("/build/mcu-runtime/app-rot").
 		WithEnvVariable("RUSTFLAGS", bootmcuFlags).
 		WithExec([]string{
 			"cargo", "build",
@@ -179,7 +179,7 @@ func (m *AspeedMcuRuntime) bootmcuFirmwareELF(
 // flash image with the Go imgtools helper (no python/shell). The Rust BootMCU
 // firmware ELF is built separately in the StageX rust container (see
 // bootmcuFirmwareELF) and copied in, so this container needs no Rust toolchain.
-func (m *AspeedMcuRuntime) ast2700ImageContainer(
+func (m *McuRuntime) ast2700ImageContainer(
 	src *dagger.Directory,
 	aspeedRs *dagger.Directory,
 	aspeedData *dagger.Directory,
@@ -205,7 +205,7 @@ func (m *AspeedMcuRuntime) ast2700ImageContainer(
 		WithMountedCache("/root/.cache/go-build", goBuild).
 		WithDirectory("/build/aspeed-data", aspeedData).
 		WithDirectory("/build/aspeed-rs", aspeedRs).
-		WithDirectory("/build/aspeed-mcu-runtime", src).
+		WithDirectory("/build/mcu-runtime", src).
 		WithDirectory("/build/tamago", tamago).
 		WithDirectory("/build/tamago-go", tamagoGo).
 		WithDirectory("/build/cmd/nats", cmdNats).
@@ -218,13 +218,13 @@ func (m *AspeedMcuRuntime) ast2700ImageContainer(
 		WithExec([]string{"mkdir", "-p", "/out"}).
 		// Build the Go imgtools binary for image stitching.
 		WithEnvVariable("GOWORK", "off").
-		WithExec([]string{"go", "build", "-C", "/build/aspeed-mcu-runtime/tools/imgtools", "-o", "/usr/local/bin/imgtools", "."})
+		WithExec([]string{"go", "build", "-C", "/build/mcu-runtime/tools/imgtools", "-o", "/usr/local/bin/imgtools", "."})
 }
 
 // ── Public functions ──────────────────────────────────────────────────────────
 
 // CheckRot compiles all RoT firmware binaries (AST10x0, AST2700 BootMCU).
-func (m *AspeedMcuRuntime) CheckRot(
+func (m *McuRuntime) CheckRot(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
@@ -252,7 +252,7 @@ func (m *AspeedMcuRuntime) CheckRot(
 }
 
 // CheckSsp compiles all coprocessor firmware binaries (AST2600 SSP).
-func (m *AspeedMcuRuntime) CheckSsp(
+func (m *McuRuntime) CheckSsp(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
@@ -280,7 +280,7 @@ func (m *AspeedMcuRuntime) CheckSsp(
 }
 
 // TestIpcProto runs the host tests of the messages between the cores.
-func (m *AspeedMcuRuntime) TestIpcProto(
+func (m *McuRuntime) TestIpcProto(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
@@ -295,7 +295,7 @@ func (m *AspeedMcuRuntime) TestIpcProto(
 }
 
 // QemuTest builds AST1060 firmware and runs it under QEMU to verify UART output.
-func (m *AspeedMcuRuntime) QemuTest(
+func (m *McuRuntime) QemuTest(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
@@ -317,7 +317,7 @@ func (m *AspeedMcuRuntime) QemuTest(
 		})
 
 		elf := fmt.Sprintf(
-			"/build/aspeed-mcu-runtime/app-rot/target/%s/release/%s",
+			"/build/mcu-runtime/app-rot/target/%s/release/%s",
 			t.triple, t.bin,
 		)
 		out, err := m.qemuRunner().
@@ -350,7 +350,7 @@ func (m *AspeedMcuRuntime) QemuTest(
 
 // BuildAst2700Image builds BootMCU firmware + TamaGo payload and stitches
 // them into a complete SPI flash image using Go imgtools.
-func (m *AspeedMcuRuntime) BuildAst2700Image(
+func (m *McuRuntime) BuildAst2700Image(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,
@@ -444,14 +444,14 @@ func (m *AspeedMcuRuntime) BuildAst2700Image(
 			"/out/ast2700_nats.elf",
 			"/out/ast2700_nats.raw.bin"}).
 		// Stitch SPI flash image using Go imgtools (no Python).
-		WithWorkdir("/build/aspeed-mcu-runtime").
+		WithWorkdir("/build/mcu-runtime").
 		WithExec(spiImageArgs)
 
 	return ctr.Directory("/out").Sync(ctx)
 }
 
 // Ci runs the full pipeline: CheckRot + CheckSsp + QemuTest.
-func (m *AspeedMcuRuntime) Ci(
+func (m *McuRuntime) Ci(
 	ctx context.Context,
 	// +defaultPath="."
 	src *dagger.Directory,

@@ -1,4 +1,4 @@
-module dagger/aspeed-mcu-runtime
+module dagger/mcu-runtime
 
 go 1.26.1
 

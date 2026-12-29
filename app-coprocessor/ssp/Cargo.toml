@@ -3,7 +3,7 @@ name        = "app-ssp"
 version     = "0.1.0"
 edition     = "2021"
 description = "Embassy-based coprocessor firmware for ASPEED SSP/TSP cores (sensor DAQ, fan control, IPC)"
-repository  = "https://github.com/kyanitecomputer/aspeed-mcu-runtime"
+repository  = "https://github.com/kyanitecomputer/mcu-runtime"
 publish     = false
 
 [lib]
