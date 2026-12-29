@@ -45,8 +45,8 @@ const (
 
 	// What the firmware is built against unless --aspeed-rs or --aspeed-data
 	// names another one.
-	aspeedRsCommit   = "e10a8d1e7c0fd3867a2f872443f72a2614955903" // main
-	aspeedDataCommit = "f881d5e09efa02a9f39a667e878cc9415dbbd7e1" // main
+	aspeedRsCommit   = "dae449b72e41b22f05847fd9559d0d46a0c99e57" // main
+	aspeedDataCommit = "c09f4284f46abda04d0dbaaec4f15c94fa09bac1" // main
 
 	// StageX user-qemu is x86_64-only (no qemu-system-arm), so QEMU smoke
 	// tests use a Debian-based qemu image that ships qemu-system-arm with the
